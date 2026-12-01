@@ -22,7 +22,8 @@ Steps run by a transport company that your pass doesn't cover are flagged, so yo
 
 1. Create a Cloudflare Worker and paste in `worker.js`.
 2. Under **Settings → Variables and Secrets**, add:
-   - `TOKEN` (secret, required): a long random string. The connector URL becomes `https://<your-worker>.workers.dev/mcp/<TOKEN>`.
+   - `TOKEN` (secret): a long random string. The connector URL becomes `https://<your-worker>.workers.dev/mcp/<TOKEN>`.
+   - or `TOKEN_SHA256` instead: the SHA-256 (hex) of that string, so the token itself is stored nowhere. One of the two is required.
    - `HOME_STATION` (optional): a station name, e.g. `Mons`.
    - `COVERED_AGENCIES` (optional): the companies your pass covers, comma separated. The default is `NMBS/SNCB`; another example is `NMBS/SNCB,STIB`.
    - `CONTACT` (optional): a contact URL or email for the User-Agent. The default is this repository's URL.

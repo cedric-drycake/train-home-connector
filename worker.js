@@ -8,7 +8,9 @@
 //               completed from iRail (full train name, platform, live delay)
 //
 // Settings (Cloudflare: Worker > Settings > Variables and Secrets)
-//   TOKEN             secret, required. The connector URL is https://<worker>/mcp/<TOKEN>
+//   TOKEN             secret. The connector URL is https://<worker>/mcp/<TOKEN>
+//   TOKEN_SHA256      instead of TOKEN: the SHA-256 (hex) of the token, so the token itself is stored nowhere.
+//                     One of TOKEN or TOKEN_SHA256 is required; without either, every request gets 404.
 //   HOME_STATION      optional. A station name; each train says whether and where it calls there
 //   COVERED_AGENCIES  optional, comma separated agency names your pass covers (default "NMBS/SNCB"),
 //                     e.g. "NMBS/SNCB,STIB". Other agencies are flagged as needing their own ticket
@@ -488,12 +490,26 @@ async function handle(m) {
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", ...CORS } });
 
+async function authorized(env, seg) {
+  if (!env || !seg) return false;
+  if (env.TOKEN) return seg === String(env.TOKEN);
+  if (env.TOKEN_SHA256) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seg));
+    const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    const want = String(env.TOKEN_SHA256).trim().toLowerCase();
+    let diff = hex.length ^ want.length;
+    for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ (want.charCodeAt(i) || 0);
+    return diff === 0;
+  }
+  return false;
+}
+
 export default {
   async fetch(request, env) {
     configure(env);
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "");
-    if (!env || !env.TOKEN || path !== "/mcp/" + env.TOKEN) return new Response("Not found", { status: 404 });
+    const m = /^\/mcp\/([^/]+)\/?$/.exec(url.pathname);
+    if (!m || !(await authorized(env, decodeURIComponent(m[1])))) return new Response("Not found", { status: 404 });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST", ...CORS } });
     let body;
